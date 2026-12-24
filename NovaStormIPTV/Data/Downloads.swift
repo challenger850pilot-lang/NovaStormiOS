@@ -243,6 +243,7 @@ final class Downloads: NSObject, ObservableObject {
         pollers[id] = Task { @MainActor [weak self] in
             var first = startJob
             var misses = 0
+            var launched = false   // later attempts belong to the retry logic, with its back-off
             while !Task.isCancelled {
                 guard let self, let c = self.client, let it = self.items[id], it.status == .preparing,
                       let kind = it.kind, let ref = it.ref else { return }
@@ -269,8 +270,9 @@ final class Downloads: NSObject, ObservableObject {
                             self.fail(id, "Not enough space on this device: needs \(Downloads.gb(st.size)), only \(Downloads.gb(free)) free.")
                             return
                         }
-                        if self.tasks[id] == nil,
+                        if !launched, self.tasks[id] == nil,
                            let u = URL(string: c.offlineFileUrl(kind: kind, streamRef: ref, wait: Downloads.holdSeconds)) {
+                            launched = true
                             cur.url = u.absoluteString
                             self.items[id] = cur
                             self.persist()
@@ -430,7 +432,7 @@ final class Downloads: NSObject, ObservableObject {
                 error.localizedDescription.localizedCaseInsensitiveContains("space")
             fail(id, outOfSpace
                  ? "Ran out of space. Free up storage or delete other downloads, then retry."
-                 : "Download failed. Check your connection and retry.")
+                 : "Download failed (error \(error.code)). Check your connection and retry.")
             return
         }
         // Back off, then continue where it stopped if iOS kept the part already received.

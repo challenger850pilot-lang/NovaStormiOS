@@ -44,7 +44,8 @@ jobs:
 
       # Drives the real app in a simulator against a stand-in gateway: saves a movie for offline
       # play, plays it full screen, and opens it again with the gateway unreachable. A build
-      # that fails here is not uploaded.
+      # that fails here is not uploaded. The test build is signed ad hoc (not left unsigned):
+      # iOS's background download service refuses an app with no signature.
       - name: Smoke test (simulator)
         run: |
           set -o pipefail
@@ -59,11 +60,10 @@ jobs:
           rm -rf /tmp/novastorm-shots
           xcodebuild test -project NovaStormIPTV.xcodeproj -scheme NovaStormIPTV -configuration Debug \
             -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build/dd \
-            -resultBundlePath build/Smoke.xcresult CODE_SIGNING_ALLOWED=NO \
+            -resultBundlePath build/Smoke.xcresult CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
             2>&1 | tee build/smoke.log | grep -E "^SMOKE|Test Case|error:|XCTAssert|\*\* TEST" || true
           mkdir -p build/shots
           cp -R /tmp/novastorm-shots/. build/shots/ 2>/dev/null || true
-          xcrun xcresulttool export attachments --path build/Smoke.xcresult --output-path build/shots/xcresult > /dev/null 2>&1 || true
           grep -q "TEST SUCCEEDED" build/smoke.log
 
       - name: Smoke test screenshots

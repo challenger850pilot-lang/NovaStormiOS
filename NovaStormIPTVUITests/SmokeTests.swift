@@ -91,7 +91,12 @@ final class SmokeTests: XCTestCase {
         note("saving line shown: \(saving.waitForExistence(timeout: 30))")
         shot("04-saving")
         let saved = text(app, containing: "Saved on this device")
-        XCTAssertTrue(saved.waitForExistence(timeout: 120), "the download never finished")
+        if !saved.waitForExistence(timeout: 120) {
+            let failure = text(app, containing: "failed")
+            note("download did not finish; failure line: \(failure.exists ? failure.label : "none")")
+            shot("05-not-saved")
+        }
+        XCTAssertTrue(saved.exists, "the download never finished")
         XCTAssertTrue(app.buttons["Delete download"].exists, "the button did not turn into the saved tick")
         shot("05-saved")
 
