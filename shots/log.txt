@@ -1,0 +1,31 @@
+preparing line shown: true
+saving line shown: true
+title visible right after opening: true
+tab bar visible in the player: false
+navigation bar visible in the player: false
+player hierarchy just opened:
+Attributes: Application, 0x101a461b0, pid: 14409, label: 'NovaStorm IPTV'
+Element subtree:
+ →Application, 0x101a461b0, pid: 14409, label: 'NovaStorm IPTV'
+    Window (Main), 0x101a45b00, {{0.0, 0.0}, {430.0, 932.0}}
+      Other, 0x101a47cc0, {{0.0, 0.0}, {430.0, 932.0}}
+        Other, 0x101a48030, {{0.0, 0.0}, {430.0, 932.0}}
+      Other, 0x101a47950, {{0.0, 0.0}, {430.0, 932.0}}
+        Other, 0x101a47610, {{0.0, 0.0}, {430.0, 932.0}}
+        Other, 0x101a48380, {{0.0, 0.0}, {430.0, 932.0}}
+        Other, 0x101a486e0, {{0.0, 0.0}, {430.0, 932.0}}
+          Other, 0x101a472c0, {{0.0, 0.0}, {430.0, 932.0}}
+            Other, 0x101a46f60, {{0.0, 0.0}, {430.0, 932.0}}
+              Other, 0x101a48a30, {{0.0, 0.0}, {430.0, 932.0}}
+              Other, 0x101a48d90, {{0.0, 345.0}, {430.0, 242.0}}, label: 'Video'
+Path to element:
+ →Application, 0x101a461b0, pid: 14409, label: 'NovaStorm IPTV'
+Query chain:
+ →Find: Target Application 'com.novastorm.iptv'
+  Output: {
+    Application, 0x101a497c0, pid: 14409, label: 'NovaStorm IPTV'
+  }
+
+title visible after 11 s: false
+closing the player with its "Close" button
+closing the player with its "Close" button
