@@ -150,12 +150,14 @@ struct DownloadsView: View {
                 List {
                     ForEach(sorted) { item in
                         DownloadRow(item: item)
+                            .listRowBackground(Color.clear)
                     }
                     .onDelete { idx in
                         idx.map { sorted[$0].id }.forEach { downloads.delete($0) }
                     }
                 }
                 .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
         }
         .navigationTitle("Downloads")
