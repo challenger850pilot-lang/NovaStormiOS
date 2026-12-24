@@ -156,7 +156,16 @@ jobs:
             -allowProvisioningUpdates \
             -authenticationKeyPath "$PWD/AuthKey.p8" \
             -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER_ID"
+            -authenticationKeyIssuerID "$ISSUER_ID" \
+            2>&1 | tee build/export.log | grep -E "error|rror:|\*\* EXPORT|Upload" || true
+          # The repository is public: what goes to the ci-results branch is only the outcome and
+          # error lines, with the account identifiers and the signing name blanked.
+          grep -i -E "error|\*\* EXPORT|upload|invalid|expired|denied|not found|fail" build/export.log \
+            | sed -e "s/${TEAM_ID}/<team>/g" -e "s/${KEY_ID}/<key>/g" -e "s/${ISSUER_ID}/<issuer>/g" \
+                  -e "s/Apple Distribution: [^\"']*/Apple Distribution: <name>/g" \
+                  -e "s#/Users/runner/[^ ]*#<path>#g" \
+            | cut -c1-400 | tail -40 > build/export-summary.txt || true
+          grep -q "EXPORT SUCCEEDED" build/export.log
 
       - name: Build logs
         if: always()
@@ -177,10 +186,11 @@ jobs:
           for f in simulator archive; do
             [ -f build/$f.log ] && grep -E "error:|warning: unre|\*\* (BUILD|ARCHIVE)" build/$f.log | tail -80 > out/$f.txt || true
           done
+          cp build/export-summary.txt out/export.txt 2>/dev/null || true
           {
             echo "status: ${{ job.status }}"
             echo "run: ${{ github.run_number }}  ref: ${{ github.ref_name }}  sha: ${{ github.sha }}"
-            echo "uploaded: $([ -d build/export ] && echo yes || echo no)"
+            echo "uploaded: $(grep -q 'EXPORT SUCCEEDED' build/export.log 2>/dev/null && echo yes || echo no)"
             date -u
           } > out/status.txt
           cd out
