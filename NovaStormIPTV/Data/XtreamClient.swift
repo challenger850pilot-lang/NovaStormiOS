@@ -115,6 +115,26 @@ final class XtreamClient {
         "\(base)/hlsvod/\(enc(auth.username))/\(enc(auth.password))/\(kind)/\(streamRef)/index.m3u8"
     }
 
+    // Offline copies: the gateway builds one iPhone-ready MP4 of a title and serves it with
+    // Range support, so it can be fetched in the background and resumed.
+    private func offlineBase(kind: String, streamRef: String) -> String {
+        "\(base)/offline/\(enc(auth.username))/\(enc(auth.password))/\(kind)/\(streamRef)"
+    }
+
+    /// Progress of the copy as JSON. `start` asks the gateway to make it (or make it again).
+    func offlineStatusUrl(kind: String, streamRef: String, start: Bool) -> String {
+        offlineBase(kind: kind, streamRef: streamRef) + "/status" + (start ? "?start=1" : "")
+    }
+
+    /// The file itself. While it is still being made the gateway holds the request up to `wait` seconds.
+    func offlineFileUrl(kind: String, streamRef: String, wait: Int) -> String {
+        offlineBase(kind: kind, streamRef: streamRef) + "/movie.mp4?wait=\(wait)"
+    }
+
+    func offlineDeleteUrl(kind: String, streamRef: String) -> String {
+        offlineBase(kind: kind, streamRef: streamRef)
+    }
+
     static func needsRemux(container: String) -> Bool {
         !["mp4", "m4v", "mov"].contains(container.lowercased())
     }
@@ -167,7 +187,9 @@ final class XtreamClient {
     }
 
     func movieVersions(name: String) async throws -> [MovieSource] {
-        JObj.objects(try await getJSON("\(base)/api/versions?name=\(enc(name))")).map {
+        let any = try await getJSON("\(base)/api/versions?name=\(enc(name))")
+        let list = JObj.objects(any)
+        return (list.isEmpty ? JObj.object(any).arr("versions") : list).map {
             MovieSource(streamId: $0.i("stream_id"), name: $0.s("name"), poster: $0.s("poster"),
                         container: $0.s("container", "mp4"), label: $0.s("label"), lang: $0.s("lang"))
         }

@@ -1,15 +1,16 @@
 import SwiftUI
 
-/// The Download / progress / Downloaded button shown next to Play on a movie. Reflects the
-/// live state of the download for `id` and lets the user start, cancel or delete it.
+/// The save-for-offline button shown next to Play on a movie and on each episode. It reflects
+/// the live state of the download for `id` and lets the user start, stop or delete it.
 struct DownloadControl: View {
     let id: String
     let title: String
     let poster: String
-    let container: String
-    let url: String
+    let kind: String        // "movie" | "series"
+    let ref: String         // "<streamId>.<container>"
     @ObservedObject private var downloads = Downloads.shared
     @State private var confirmDelete = false
+    @State private var confirmStop = false
 
     var body: some View {
         let item = downloads.items[id]
@@ -23,38 +24,77 @@ struct DownloadControl: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(.green)
+                .accessibilityLabel("Delete download")
                 .confirmationDialog("Delete this download?", isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("Delete download", role: .destructive) { downloads.delete(id) }
                     Button("Cancel", role: .cancel) {}
                 }
-            case .some(.downloading):
-                Button(role: .destructive) { downloads.delete(id) } label: {
+            case .some(.preparing), .some(.downloading):
+                Button { confirmStop = true } label: {
                     ZStack {
-                        CircularProgress(fraction: Double(item?.percent ?? 0) / 100)
-                        Text("\(item?.percent ?? 0)%").font(.system(size: 11, weight: .bold))
+                        if item?.status == .downloading {
+                            CircularProgress(fraction: Double(item?.percent ?? 0) / 100)
+                            Text("\(item?.percent ?? 0)%").font(.system(size: 11, weight: .bold))
+                        } else {
+                            ProgressView()
+                        }
                     }
                     .frame(width: 52, height: 48)
                 }
                 .buttonStyle(.bordered)
+                .accessibilityLabel("Stop download")
+                .confirmationDialog("Stop this download?", isPresented: $confirmStop, titleVisibility: .visible) {
+                    Button("Stop download", role: .destructive) { downloads.delete(id) }
+                    Button("Keep downloading", role: .cancel) {}
+                }
             case .some(.failed):
-                Button { start() } label: {
+                Button { downloads.retry(id) } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.title2).frame(width: 52, height: 48)
                 }
                 .buttonStyle(.bordered)
                 .tint(.orange)
+                .accessibilityLabel("Retry download")
             default:
-                Button { start() } label: {
+                Button {
+                    downloads.start(id: id, title: title, poster: poster, kind: kind, ref: ref)
+                } label: {
                     Image(systemName: "arrow.down.circle")
                         .font(.title2).frame(width: 52, height: 48)
                 }
                 .buttonStyle(.bordered)
+                .accessibilityLabel("Download")
+            }
+        }
+    }
+}
+
+/// One line that says in words what the download for `id` is doing. Empty when there is none.
+struct DownloadStatusLine: View {
+    let id: String
+    @ObservedObject private var downloads = Downloads.shared
+
+    var body: some View {
+        if let d = downloads.items[id] {
+            switch d.status {
+            case .preparing:
+                Text("Getting it ready on your gateway… \(d.prep ?? 0)%")
+                    .font(.footnote).foregroundStyle(Theme.muted)
+            case .downloading:
+                Text("Saving to this device… \(d.percent)%\(sizeSuffix(d.total)). It keeps going if you switch apps.")
+                    .font(.footnote).foregroundStyle(Theme.muted)
+            case .done:
+                Text("Saved on this device. Plays without internet.")
+                    .font(.footnote).foregroundStyle(.green)
+            case .failed:
+                Text(d.message.isBlank ? "Download failed. Tap the orange button to retry." : d.message)
+                    .font(.footnote).foregroundStyle(.orange)
             }
         }
     }
 
-    private func start() {
-        downloads.start(id: id, title: title, poster: poster, container: container, url: url)
+    private func sizeSuffix(_ total: Int64) -> String {
+        total > 0 ? " of " + ByteCountFormatter.string(fromByteCount: total, countStyle: .file) : ""
     }
 }
 
@@ -73,22 +113,25 @@ struct CircularProgress: View {
     }
 }
 
-/// The list of downloaded (and in-flight) movies. Plays the local file so it works offline.
+/// The list of saved (and in-progress) movies and episodes. Plays the local file, so it works
+/// with no network.
 struct DownloadsView: View {
     @ObservedObject private var downloads = Downloads.shared
 
     private var sorted: [DownloadItem] {
         downloads.items.values.sorted {
-            if $0.status != $1.status {
-                // Downloading first, then done, then failed.
-                return rank($0.status) < rank($1.status)
-            }
+            if rank($0.status) != rank($1.status) { return rank($0.status) < rank($1.status) }
             return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
         }
     }
 
+    // In progress first, then saved, then failed.
     private func rank(_ s: DownloadStatus) -> Int {
-        switch s { case .downloading: return 0; case .done: return 1; case .failed: return 2 }
+        switch s {
+        case .preparing, .downloading: return 0
+        case .done: return 1
+        case .failed: return 2
+        }
     }
 
     var body: some View {
@@ -97,7 +140,7 @@ struct DownloadsView: View {
                 VStack(spacing: 12) {
                     Image(systemName: "arrow.down.circle").font(.system(size: 48)).foregroundStyle(Theme.muted)
                     Text("No downloads yet").font(.headline)
-                    Text("Tap the download button on any movie to save it here for offline play.")
+                    Text("Tap the download button on any movie or episode to save it here for offline play.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)
                 }
@@ -125,11 +168,12 @@ private struct DownloadRow: View {
     let item: DownloadItem
     @ObservedObject private var downloads = Downloads.shared
 
+    private var playUrl: String { downloads.localURL(item.id)?.absoluteString ?? "" }
+
     private var resume: WatchItem {
-        WatchItem(kind: "movie", id: item.id, title: item.title, poster: item.poster,
-                  container: item.container,
-                  url: downloads.localURL(item.id)?.absoluteString ?? item.url,
-                  positionMs: 0, durationMs: 0, updatedAt: 0)
+        WatchItem(kind: item.kind == "series" ? "episode" : "movie", id: item.historyId,
+                  title: item.title, poster: item.poster, container: item.container,
+                  url: playUrl, positionMs: 0, durationMs: 0, updatedAt: 0)
     }
 
     var body: some View {
@@ -151,38 +195,39 @@ private struct DownloadRow: View {
                 case .done:
                     Label(sizeText, systemImage: "checkmark.circle.fill")
                         .font(.caption).foregroundStyle(.green)
+                case .preparing:
+                    ProgressView(value: Double(item.prep ?? 0), total: 100).tint(Theme.muted)
+                    Text("Getting it ready on your gateway  ·  \(item.prep ?? 0)%")
+                        .font(.caption).foregroundStyle(Theme.muted)
                 case .downloading:
                     ProgressView(value: Double(item.percent), total: 100).tint(Theme.accent)
-                    Text("\(item.percent)%  ·  \(sizeText)").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Saving  ·  \(item.percent)%  ·  \(sizeText)").font(.caption).foregroundStyle(Theme.muted)
                 case .failed:
-                    Text(item.message.isBlank ? "Failed — tap retry" : item.message)
-                        .font(.caption).foregroundStyle(.orange).lineLimit(2)
+                    Text(item.message.isBlank ? "Failed. Tap retry." : item.message)
+                        .font(.caption).foregroundStyle(.orange).lineLimit(3)
                 }
             }
             Spacer()
 
             if item.status == .done {
-                NavigationLink {
-                    PlayerView(title: item.title, url: resume.url, resume: resume)
-                } label: {
+                PlayLink(title: item.title, url: playUrl, resume: resume) {
                     Image(systemName: "play.circle.fill").font(.title).foregroundStyle(Theme.accent)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Play download")
             } else if item.status == .failed {
-                Button {
-                    downloads.start(id: item.id, title: item.title, poster: item.poster,
-                                    container: item.container, url: item.url)
-                } label: {
+                Button { downloads.retry(item.id) } label: {
                     Image(systemName: "arrow.clockwise.circle.fill").font(.title).foregroundStyle(.orange)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Retry download")
             }
         }
         .padding(.vertical, 4)
     }
 
     private var sizeText: String {
-        let bytes = item.status == .done ? item.total : item.bytes
+        let bytes = item.status == .downloading ? item.bytes : item.total
         if bytes <= 0 { return "" }
         return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }

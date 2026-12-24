@@ -20,7 +20,12 @@ final class Session: ObservableObject {
 
     func connect() async {
         state = .connecting
-        let saved = Prefs.auth() ?? (Defaults.enabled ? Defaults.auth() : nil)
+        var saved = Prefs.auth() ?? (Defaults.enabled ? Defaults.auth() : nil)
+        // The automated simulator test points the app at a stand-in gateway.
+        let testGateway = ProcessInfo.processInfo.environment["NOVASTORM_TEST_GATEWAY"] ?? ""
+        if !testGateway.isEmpty {
+            saved = XtreamAuth(baseUrl: testGateway, username: "test", password: "test")
+        }
         guard let auth = saved else {
             state = .failed("No gateway configured.")
             return
@@ -32,7 +37,8 @@ final class Session: ObservableObject {
             state = .failed("Couldn't reach the gateway at \(base).\nAt home: join the home Wi-Fi. Away: turn on the WireGuard tunnel first.")
             return
         }
-        Prefs.save(auth)
+        if testGateway.isEmpty { Prefs.save(auth) }
+        Downloads.shared.attach(client)   // continue any downloads that were in progress
         state = .ready(Catalog(client: client))
     }
 }

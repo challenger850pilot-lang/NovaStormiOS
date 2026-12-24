@@ -53,11 +53,10 @@ struct LiveCategoryView: View {
                     ForEach(sections) { section in
                         Section(section.label) {
                             ForEach(section.channels) { ch in
-                                NavigationLink {
-                                    PlayerView(title: ch.name, url: catalog.playUrl(ch), resume: nil)
-                                } label: {
+                                PlayLink(title: ch.name, url: catalog.playUrl(ch), resume: nil) {
                                     ChannelRow(channel: ch)
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
                     }

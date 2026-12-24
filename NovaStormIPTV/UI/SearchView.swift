@@ -79,9 +79,7 @@ struct SearchView: View {
                             header("Live channels", results.live.count)
                             VStack(spacing: 0) {
                                 ForEach(results.live) { ch in
-                                    NavigationLink {
-                                        PlayerView(title: ch.name, url: catalog.playUrl(ch), resume: nil)
-                                    } label: {
+                                    PlayLink(title: ch.name, url: catalog.playUrl(ch), resume: nil) {
                                         ChannelRow(channel: ch)
                                             .padding(.horizontal, 16)
                                             .padding(.vertical, 8)

@@ -137,7 +137,9 @@ struct MovieDetailView: View {
     // The effective source to save offline (a chosen alternate version, else the movie itself).
     private var dlId: String { String(chosen?.streamId ?? movie.streamId) }
     private var dlContainer: String { (chosen?.container ?? movie.container).ifBlank("mp4") }
-    /// The remote file URL a download pulls from (direct file, never the HLS remux).
+    /// What the gateway calls this copy when asked to prepare it for offline play.
+    private var dlRef: String { "\(dlId).\(dlContainer)" }
+    /// The stream to play when the movie is not saved on the device.
     private var sourceUrl: String {
         if let s = chosen { return catalog.client.playbackUrl(source: s) }
         return catalog.client.playbackUrl(movie: movie)
@@ -206,9 +208,7 @@ struct MovieDetailView: View {
                         }
                     }
                     HStack(spacing: 10) {
-                        NavigationLink {
-                            PlayerView(title: title, url: playUrl, resume: resumeItem)
-                        } label: {
+                        PlayLink(title: title, url: playUrl, resume: resumeItem) {
                             Label("Play", systemImage: "play.fill")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
@@ -216,15 +216,11 @@ struct MovieDetailView: View {
                         }
                         .buttonStyle(.borderedProminent)
 
-                        if Downloads.canDownload(container: dlContainer) {
-                            DownloadControl(id: dlId, title: title, poster: movie.poster,
-                                            container: dlContainer, url: sourceUrl)
-                        }
+                        DownloadControl(id: dlId, title: title, poster: movie.poster,
+                                        kind: "movie", ref: dlRef)
                     }
                     .padding(.top, 8)
-                    if let d = downloads.items[dlId], d.status == .failed, !d.message.isEmpty {
-                        Text(d.message).font(.footnote).foregroundStyle(.orange)
-                    }
+                    DownloadStatusLine(id: dlId)
                 }
                 .padding(.horizontal, 16)
             }

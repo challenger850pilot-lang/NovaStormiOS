@@ -108,16 +108,7 @@ struct SeriesDetailView: View {
                 ProgressView()
             } else {
                 ForEach(episodes) { ep in
-                    NavigationLink {
-                        EpisodePlayer(catalog: catalog, series: series, episode: ep, title: title)
-                    } label: {
-                        HStack {
-                            Text("E\(ep.episodeNum)")
-                                .foregroundStyle(Theme.accent)
-                                .frame(width: 44, alignment: .leading)
-                            Text(ep.title).lineLimit(2)
-                        }
-                    }
+                    EpisodeRow(catalog: catalog, series: series, episode: ep, title: title)
                 }
             }
         }
@@ -139,18 +130,40 @@ struct SeriesDetailView: View {
     }
 }
 
-/// Builds the player for an episode, including its Continue Watching entry.
-struct EpisodePlayer: View {
+/// One episode: tap the row to play it (from the device when it has been saved, else from the
+/// gateway); the button on the right saves it for offline play.
+struct EpisodeRow: View {
     let catalog: Catalog
     let series: Series
     let episode: Episode
     let title: String
+    @ObservedObject private var downloads = Downloads.shared
+
+    private var downloadId: String { "e\(episode.id)" }
+    private var playTitle: String { "\(title) · S\(episode.season)E\(episode.episodeNum)" }
+    private var poster: String { episode.icon.ifBlank(series.poster) }
 
     var body: some View {
-        let url = catalog.client.playbackUrl(episode: episode)
+        let url = downloads.localURL(downloadId)?.absoluteString ?? catalog.client.playbackUrl(episode: episode)
         let item = WatchItem(kind: "episode", id: episode.id, title: episode.title,
-                             poster: episode.icon.ifBlank(series.poster), container: episode.container,
+                             poster: poster, container: episode.container,
                              url: url, positionMs: 0, durationMs: 0, updatedAt: 0)
-        PlayerView(title: "\(title) · S\(episode.season)E\(episode.episodeNum)", url: url, resume: item)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                PlayLink(title: playTitle, url: url, resume: item) {
+                    HStack {
+                        Text("E\(episode.episodeNum)")
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 44, alignment: .leading)
+                        Text(episode.title).lineLimit(2)
+                        Spacer(minLength: 0)
+                    }
+                }
+                .buttonStyle(.plain)
+                DownloadControl(id: downloadId, title: playTitle, poster: poster, kind: "series",
+                                ref: "\(episode.id).\(episode.container.ifBlank("mp4"))")
+            }
+            DownloadStatusLine(id: downloadId)
+        }
     }
 }

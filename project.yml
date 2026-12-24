@@ -6,7 +6,7 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.9"
     DEVELOPMENT_TEAM: $(DEVELOPMENT_TEAM)
@@ -48,3 +48,31 @@ targets:
         # The gateway is plain HTTP on the LAN and over the WireGuard tunnel.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+  # Drives the real app in a simulator against ci/mock_gateway.py (see the workflow).
+  NovaStormIPTVUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: NovaStormIPTVUITests
+    dependencies:
+      - target: NovaStormIPTV
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.novastorm.iptv.uitests
+        TEST_TARGET_NAME: NovaStormIPTV
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  NovaStormIPTV:
+    build:
+      targets:
+        NovaStormIPTV: all
+        NovaStormIPTVUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - NovaStormIPTVUITests
+    archive:
+      config: Release
