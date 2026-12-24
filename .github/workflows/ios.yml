@@ -1,7 +1,8 @@
 name: iOS
 on:
   push:
-    branches: [main]
+    # main ships to TestFlight; a test/... branch only compiles and runs the simulator test.
+    branches: [main, 'test/**']
   workflow_dispatch:
 
 env:
@@ -13,6 +14,8 @@ jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 60
+    permissions:
+      contents: write   # the last step pushes this run's results to the ci-results branch
     steps:
       - uses: actions/checkout@v4
 
@@ -162,3 +165,27 @@ jobs:
           name: build-logs
           path: build/*.log
           if-no-files-found: ignore
+
+      # The outcome, the smoke test's screenshots and the error lines of each log, as one commit
+      # on the ci-results branch, so a run can be read with plain git.
+      - name: Publish results (ci-results branch)
+        if: always()
+        run: |
+          mkdir -p out
+          cp -R build/shots out/shots 2>/dev/null || true
+          cp build/smoke.log build/mock_gateway.log out/ 2>/dev/null || true
+          for f in simulator archive; do
+            [ -f build/$f.log ] && grep -E "error:|warning: unre|\*\* (BUILD|ARCHIVE)" build/$f.log | tail -80 > out/$f.txt || true
+          done
+          {
+            echo "status: ${{ job.status }}"
+            echo "run: ${{ github.run_number }}  ref: ${{ github.ref_name }}  sha: ${{ github.sha }}"
+            echo "uploaded: $([ -d build/export ] && echo yes || echo no)"
+            date -u
+          } > out/status.txt
+          cd out
+          git init -q
+          git checkout -q -b ci-results
+          git add -A
+          git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -q -m "run ${{ github.run_number }} on ${{ github.ref_name }}: ${{ job.status }}"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-results
